@@ -70,50 +70,59 @@ export function pickTemplate(carId: string): 'classic' | 'modern' | 'bold' {
 }
 
 const GOLD = BRAND_CONFIG.primaryBrandColor; // '#d97706'
-const GOLD_LIGHT = BRAND_CONFIG.secondaryBrandColor; // '#f59e0b'
+const INK = '#1d1d1f'; // near-black text, reads cleanly on light panels
+const MUTED = '#55565c';
+const PANEL = '#ffffff';
+const LETTERBOX_BG = '#f5f5f7'; // light gray — matches the panels so a contained car blends in, not boxed by dark bars
 const abs = { position: 'absolute' as const };
 
+// A single minimal, light-themed layout: thin white logo bar on top, a
+// clean white info panel at the bottom, gold used only as a thin accent —
+// never as a block behind the photo, so the original car always reads
+// clearly against a light background instead of being framed in dark bands.
 function classicOverlay(title: string, subtitle: string): SatoriNode {
   return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 86, display: 'flex', backgroundColor: 'rgba(10,10,12,0.78)' }),
-    el('div', { ...abs, top: 86, left: 0, width: CANVAS_WIDTH, height: 4, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 260, left: 0, width: CANVAS_WIDTH, height: 260, display: 'flex', backgroundImage: 'linear-gradient(to bottom, rgba(10,10,12,0), rgba(10,10,12,0.92))' }),
-    el('div', { ...abs, top: 20, left: 40, fontSize: 32, fontWeight: 700, color: '#ffffff', display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 26, right: 40, fontSize: 18, fontWeight: 600, color: GOLD_LIGHT, display: 'flex' }, '100% NON-ACCIDENTAL'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 185, left: 40, fontSize: 46, fontWeight: 800, color: '#ffffff', display: 'flex' }, title),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 128, left: 40, fontSize: 24, fontWeight: 500, color: '#e5e5e5', display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 80, left: 40, width: 300, height: 2, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 58, left: 40, fontSize: 20, fontWeight: 600, color: GOLD_LIGHT, display: 'flex' }, '150-Point Inspected · Verified Odometer'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 58, right: 40, fontSize: 20, fontWeight: 600, color: '#ffffff', display: 'flex' }, CONTACT_LINE),
+    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 210, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: 210, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
+    el('div', { ...abs, top: 22, left: 40, fontSize: 30, fontWeight: 700, color: INK, display: 'flex' }, 'KM CAR DEALS'),
+    el('div', { ...abs, top: 28, right: 40, fontSize: 16, fontWeight: 600, color: GOLD, display: 'flex' }, '100% NON-ACCIDENTAL'),
+    el('div', { ...abs, top: 100, left: 40, fontSize: 44, fontWeight: 800, color: INK, display: 'flex' }, title),
+    el('div', { ...abs, top: 155, left: 40, fontSize: 22, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 70, left: 0, width: CANVAS_WIDTH, height: 70, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 73, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 48, left: 40, fontSize: 19, fontWeight: 600, color: GOLD, display: 'flex' }, '150-Point Inspected · Verified Odometer'),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 48, right: 40, fontSize: 19, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
   ]);
 }
 
 function modernOverlay(title: string, subtitle: string): SatoriNode {
   return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex', backgroundImage: `linear-gradient(190deg, rgba(10,10,12,0) 0%, rgba(10,10,12,0.45) 45%, rgba(10,10,12,0.95) 100%)` }),
-    el('div', { ...abs, top: 40, left: 44, width: 52, height: 52, borderRadius: 26, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
-      el('div', { fontSize: 26, fontWeight: 800, color: '#0a0a0c', display: 'flex' }, 'KM')),
-    el('div', { ...abs, top: 44, left: 112, fontSize: 26, fontWeight: 700, color: '#ffffff', display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 78, left: 112, fontSize: 15, fontWeight: 500, color: GOLD_LIGHT, display: 'flex' }, 'Multi Brand Pre-Owned Cars'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 196, left: 40, width: Math.min(CANVAS_WIDTH - 80, 60 + title.length * 20), height: 4, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 175, left: 40, fontSize: 48, fontWeight: 800, color: '#ffffff', display: 'flex' }, title),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 116, left: 40, fontSize: 23, fontWeight: 500, color: '#eaeaea', display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 62, left: 40, fontSize: 19, fontWeight: 600, color: GOLD_LIGHT, display: 'flex' }, '150-Point Inspected  ·  Non-Accidental Guarantee'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 32, left: 40, fontSize: 18, fontWeight: 500, color: '#ffffff', display: 'flex' }, CONTACT_LINE),
+    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 100, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: 24, left: 40, width: 52, height: 52, borderRadius: 12, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
+      el('div', { fontSize: 24, fontWeight: 800, color: '#ffffff', display: 'flex' }, 'KM')),
+    el('div', { ...abs, top: 28, left: 108, fontSize: 25, fontWeight: 700, color: INK, display: 'flex' }, 'KM CAR DEALS'),
+    el('div', { ...abs, top: 60, left: 108, fontSize: 14, fontWeight: 500, color: MUTED, display: 'flex' }, 'Multi Brand Pre-Owned Cars'),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 0, width: CANVAS_WIDTH, height: 170, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 148, left: 40, fontSize: 42, fontWeight: 800, color: INK, display: 'flex' }, title),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 98, left: 40, fontSize: 21, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 55, left: 40, fontSize: 17, fontWeight: 600, color: GOLD, display: 'flex' }, '150-Point Inspected  ·  Non-Accidental Guarantee'),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 55, right: 40, fontSize: 17, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
   ]);
 }
 
 function boldOverlay(title: string, subtitle: string): SatoriNode {
   return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 96, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: 28, left: 40, fontSize: 34, fontWeight: 800, color: '#0a0a0c', display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 36, right: 40, fontSize: 20, fontWeight: 700, color: '#0a0a0c', display: 'flex' }, 'KALABURAGI'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 240, left: 0, width: CANVAS_WIDTH, height: 240, display: 'flex', backgroundColor: 'rgba(5,5,6,0.9)' }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 205, left: 40, fontSize: 46, fontWeight: 800, color: '#ffffff', display: 'flex' }, title),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 148, left: 40, fontSize: 24, fontWeight: 500, color: '#e5e5e5', display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 103, left: 40, width: 430, height: 40, borderRadius: 20, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
-      el('div', { fontSize: 17, fontWeight: 700, color: '#0a0a0c', display: 'flex' }, '100% NON-ACCIDENTAL · 150-PT CHECK')),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 92, right: 40, fontSize: 20, fontWeight: 600, color: '#ffffff', display: 'flex' }, CONTACT_LINE),
+    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 84, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: 26, left: 40, fontSize: 32, fontWeight: 800, color: INK, display: 'flex' }, 'KM CAR DEALS'),
+    el('div', { ...abs, top: 32, right: 40, fontSize: 18, fontWeight: 700, color: GOLD, display: 'flex' }, 'KALABURAGI'),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 195, left: 0, width: CANVAS_WIDTH, height: 195, display: 'flex', backgroundColor: PANEL }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 195, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 40, fontSize: 42, fontWeight: 800, color: INK, display: 'flex' }, title),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 118, left: 40, fontSize: 21, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 68, left: 40, width: 420, height: 38, borderRadius: 19, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
+      el('div', { fontSize: 16, fontWeight: 700, color: '#ffffff', display: 'flex' }, '100% NON-ACCIDENTAL · 150-PT CHECK')),
+    el('div', { ...abs, top: CANVAS_HEIGHT - 58, right: 40, fontSize: 19, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
   ]);
 }
 
@@ -147,10 +156,11 @@ export async function renderBrandedImage(
   const sourceBuffer = Buffer.from(await res.arrayBuffer());
 
   // 'contain' (not 'cover') — the seller's original photo is never cropped
-  // into; it's letterboxed on a dark background so the whole vehicle stays
-  // visible exactly as photographed.
+  // into; it's letterboxed on a light background (matching the template's
+  // light panels) so the whole vehicle stays visible exactly as photographed,
+  // with its true colors reading clearly instead of being framed in dark bars.
   const base = sharp(sourceBuffer)
-    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'contain', background: '#0a0a0c' });
+    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'contain', background: LETTERBOX_BG });
 
   const overlaySvg = await buildOverlaySvg(chosen, car);
 
