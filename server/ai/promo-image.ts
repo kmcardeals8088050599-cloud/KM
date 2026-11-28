@@ -1,19 +1,22 @@
 // Branded Promotional Image Generator.
 //
-// Takes the seller's raw cover photo and composites the single approved
-// KM Car Deals template on top: the real brand logo in a clean white band
-// above the vehicle, and a dealership display plate ("KM CAR DEALS" only)
-// near the bottom. This is what makes the published listing look like a
-// branded ad everywhere it travels — website, WhatsApp Business Catalogue,
-// Instagram, or someone forwarding the photo itself — since the branding is
-// baked into the pixels at publish time, not dependent on any platform chrome.
+// Takes the seller's raw cover photo and composites it onto the approved
+// reference showroom photo itself — the literal premium white studio
+// background (logo wall, tiled floor, soft lighting) the user supplied as
+// the final approved theme — with a dealership display plate ("KM CAR
+// DEALS" only) added on the vehicle. This is what makes the published
+// listing look like a branded dealership photo everywhere it travels —
+// website, WhatsApp Business Catalogue, Instagram, or someone forwarding
+// the photo itself — since the branding is baked into the pixels at
+// publish time, not dependent on any platform chrome.
 //
 // Hard rules (non-negotiable, per the approved brand spec):
 //  - The vehicle photograph itself is never regenerated, recolored, or
-//    reshaped — only cropped the same way the website's own car cards crop
-//    it (CarCard.tsx: 4:3, object-cover), and branding is composited on top.
-//  - The logo is the SAME monogram + wordmark used sitewide (KmLogo.tsx),
-//    never a reinvented mark.
+//    reshaped — only scaled down to fit (never cropped/cut into) on top of
+//    the approved showroom backdrop, and branding is composited on top.
+//  - The showroom background is the literal approved reference photo, not
+//    a redrawn or re-vectorized stand-in — "do not invent a new logo"
+//    extends to the whole approved scene.
 //  - The display plate reads exactly "KM CAR DEALS" — no tagline, no extra
 //    symbols, no fabricated registration number.
 //
@@ -27,10 +30,7 @@
 // rendered as empty glyph boxes). Satori sidesteps this entirely: it shapes
 // text into vector <path> outlines itself, in pure JS, using the font buffer
 // we hand it directly — the SVG that reaches sharp afterward contains only
-// paths/rects/embedded raster images, nothing that depends on librsvg's font
-// resolution. The logo band itself is a raster crop of the approved
-// reference photo (no text to render), embedded as a data-URI <img> inside
-// the satori tree so the whole overlay still renders in one pass.
+// paths/rects, nothing that depends on librsvg's font resolution.
 
 import sharp from 'sharp';
 import satori from 'satori';
@@ -44,30 +44,26 @@ const CANVAS_HEIGHT = 900; // 4:3 — matches the site's car-card aspect ratio
 const INTER_BOLD_BUFFER = Buffer.from(INTER_BOLD_TTF_BASE64, 'base64');
 const REFERENCE_PHOTO_BUFFER = Buffer.from(REFERENCE_PHOTO_WEBP_BASE64, 'base64');
 
-// The approved reference photo's logo band is a real photograph (the logo
-// mounted on the showroom wall), not a redrawn graphic — "do not invent a
-// new logo" means using those literal pixels, not a re-vectorized stand-in.
-// We crop just that band (the top slice, before the vehicle appears) once
-// per process and reuse it on every generated image.
-const REFERENCE_LOGO_BAND_FRACTION = 0.165; // matches where the tagline ends in the reference photo
-let logoBandDataUriPromise: Promise<string> | null = null;
-function getLogoBandDataUri(): Promise<string> {
-  if (!logoBandDataUriPromise) {
-    logoBandDataUriPromise = sharp(REFERENCE_PHOTO_BUFFER)
-      .metadata()
-      .then(meta => {
-        const srcWidth = meta.width || 1536;
-        const srcHeight = meta.height || 1024;
-        const cropHeight = Math.round(srcHeight * REFERENCE_LOGO_BAND_FRACTION);
-        return sharp(REFERENCE_PHOTO_BUFFER)
-          .extract({ left: 0, top: 0, width: srcWidth, height: cropHeight })
-          .resize(CANVAS_WIDTH, LOGO_BAND_HEIGHT, { fit: 'cover', position: 'top' })
-          .png()
-          .toBuffer();
-      })
-      .then(buf => `data:image/png;base64,${buf.toString('base64')}`);
+// The car sits within this box on top of the showroom backdrop — leaves
+// the logo wall fully visible above and a strip of tiled floor below,
+// matching the approved reference photo's own composition.
+const CAR_BOX_TOP = 195;
+const CAR_BOX_BOTTOM = CANVAS_HEIGHT - 40;
+const CAR_BOX_LEFT = 60;
+const CAR_BOX_RIGHT = CANVAS_WIDTH - 60;
+
+// The full approved reference photo, resized to fill the canvas — this is
+// the literal showroom backdrop (logo wall, floor, lighting) every
+// generated image is composited onto. Cached once per process since it
+// never changes per car.
+let backdropBufferPromise: Promise<Buffer> | null = null;
+function getBackdropBuffer(): Promise<Buffer> {
+  if (!backdropBufferPromise) {
+    backdropBufferPromise = sharp(REFERENCE_PHOTO_BUFFER)
+      .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'top' })
+      .toBuffer();
   }
-  return logoBandDataUriPromise;
+  return backdropBufferPromise;
 }
 
 export interface PromoImageCarInfo {
@@ -101,32 +97,18 @@ export function pickTemplate(carId: string): 'classic' | 'modern' | 'bold' {
 
 const abs = { position: 'absolute' as const };
 
-const LOGO_BAND_HEIGHT = 170;
-
 const PLATE_WIDTH = 420;
 const PLATE_HEIGHT = 78;
 
-// The single approved KM Car Deals template: the literal photographed logo
-// band from the approved reference image above the vehicle, and a
-// dealership display plate reading exactly "KM CAR DEALS" — nothing else.
-// No price/spec text, no taglines on the plate, no extra badges: this
-// reproduces the approved reference image as closely as a fixed overlay
-// (rather than per-photo object detection) allows.
-function canonicalOverlay(logoBandDataUri: string): SatoriNode {
+// The only overlay left once the showroom backdrop is the approved
+// reference photo itself: a dealership display plate reading exactly
+// "KM CAR DEALS" — nothing else. No price/spec text, no tagline on the
+// plate, no extra badges.
+function plateOverlay(): SatoriNode {
   const plateLeft = Math.round((CANVAS_WIDTH - PLATE_WIDTH) / 2);
   const plateTop = CANVAS_HEIGHT - 170;
 
   return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    // Logo band — the real photographed logo wall from the approved reference photo
-    {
-      type: 'img',
-      props: {
-        src: logoBandDataUri,
-        style: { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: LOGO_BAND_HEIGHT },
-      },
-    } as SatoriNode,
-
-    // Dealership display plate — reads exactly "KM CAR DEALS", nothing else
     el('div', {
       ...abs,
       top: plateTop,
@@ -143,11 +125,8 @@ function canonicalOverlay(logoBandDataUri: string): SatoriNode {
   ]);
 }
 
-async function buildOverlaySvg(): Promise<string> {
-  const logoBandDataUri = await getLogoBandDataUri();
-  const tree = canonicalOverlay(logoBandDataUri);
-
-  return satori(tree as any, {
+async function buildPlateOverlaySvg(): Promise<string> {
+  return satori(plateOverlay() as any, {
     width: CANVAS_WIDTH,
     height: CANVAS_HEIGHT,
     fonts: [{ name: 'Inter', data: INTER_BOLD_BUFFER, weight: 700, style: 'normal' }],
@@ -155,10 +134,12 @@ async function buildOverlaySvg(): Promise<string> {
 }
 
 /**
- * Fetches the source photo, composites the approved branded template on
- * top, and returns a flattened JPEG buffer ready to upload. The `template`
- * parameter is accepted for API back-compat but no longer changes the
- * output — there is a single approved KM Car Deals template.
+ * Fetches the source photo, composites it (uncropped, scaled to fit — never
+ * cut into) onto the approved reference showroom backdrop, adds the
+ * dealership display plate, and returns a flattened JPEG buffer ready to
+ * upload. The `template` parameter is accepted for API back-compat but no
+ * longer changes the output — there is a single approved KM Car Deals
+ * template.
  */
 export async function renderBrandedImage(
   sourceImageUrl: string,
@@ -169,18 +150,26 @@ export async function renderBrandedImage(
   if (!res.ok) throw new Error(`Failed to fetch source image (${res.status})`);
   const sourceBuffer = Buffer.from(await res.arrayBuffer());
 
-  // Same treatment the website's own car cards use for every listing photo
-  // (CarCard.tsx: a 4:3 box, object-cover) — this canvas is already 4:3, so
-  // cropping it the identical way keeps the promo image consistent with how
-  // the car already looks everywhere else on the site. The vehicle photo
-  // itself is never regenerated or altered beyond this crop.
-  const base = sharp(sourceBuffer)
-    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'attention' });
+  const boxWidth = CAR_BOX_RIGHT - CAR_BOX_LEFT;
+  const boxHeight = CAR_BOX_BOTTOM - CAR_BOX_TOP;
 
-  const overlaySvg = await buildOverlaySvg();
+  // 'contain' with a transparent background — the vehicle is scaled down to
+  // fit the box, never cropped or cut into, so it always shows exactly as
+  // photographed on top of the approved showroom backdrop.
+  const [backdrop, carForeground, plateSvg] = await Promise.all([
+    getBackdropBuffer(),
+    sharp(sourceBuffer)
+      .resize(boxWidth, boxHeight, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer(),
+    buildPlateOverlaySvg(),
+  ]);
 
-  return base
-    .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+  return sharp(backdrop)
+    .composite([
+      { input: carForeground, top: CAR_BOX_TOP, left: CAR_BOX_LEFT },
+      { input: Buffer.from(plateSvg), top: 0, left: 0 },
+    ])
     .jpeg({ quality: 88 })
     .toBuffer();
 }
