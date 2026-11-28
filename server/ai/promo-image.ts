@@ -84,17 +84,6 @@ function el(type: string, style: Record<string, any>, children?: SatoriNode | Sa
   return { type, props: { style, ...(children !== undefined ? { children } : {}) } };
 }
 
-// Deterministic template choice kept for API/back-compat (the admin preview
-// UI and publish pipeline both pass a template name) — all three now render
-// the single approved brand template, so every listing stays visually
-// consistent regardless of which one is requested.
-export function pickTemplate(carId: string): 'classic' | 'modern' | 'bold' {
-  let hash = 0;
-  for (let i = 0; i < carId.length; i++) hash = (hash * 31 + carId.charCodeAt(i)) >>> 0;
-  const templates: Array<'classic' | 'modern' | 'bold'> = ['classic', 'modern', 'bold'];
-  return templates[hash % templates.length];
-}
-
 const abs = { position: 'absolute' as const };
 
 const PLATE_WIDTH = 420;
@@ -137,14 +126,12 @@ async function buildPlateOverlaySvg(): Promise<string> {
  * Fetches the source photo, composites it (uncropped, scaled to fit — never
  * cut into) onto the approved reference showroom backdrop, adds the
  * dealership display plate, and returns a flattened JPEG buffer ready to
- * upload. The `template` parameter is accepted for API back-compat but no
- * longer changes the output — there is a single approved KM Car Deals
- * template.
+ * upload. There is a single approved KM Car Deals design — no templates to
+ * choose between.
  */
 export async function renderBrandedImage(
   sourceImageUrl: string,
-  _car: PromoImageCarInfo,
-  _template?: 'classic' | 'modern' | 'bold'
+  _car: PromoImageCarInfo
 ): Promise<Buffer> {
   const res = await fetch(sourceImageUrl);
   if (!res.ok) throw new Error(`Failed to fetch source image (${res.status})`);
@@ -182,10 +169,9 @@ export async function renderBrandedImage(
  */
 export async function generateAndUploadPromoImage(
   sourceImageUrl: string,
-  car: PromoImageCarInfo,
-  template?: 'classic' | 'modern' | 'bold'
+  car: PromoImageCarInfo
 ): Promise<string> {
-  const buffer = await renderBrandedImage(sourceImageUrl, car, template);
+  const buffer = await renderBrandedImage(sourceImageUrl, car);
   const blob = await put(`cars/promo/${car.id}-${Date.now()}.jpg`, buffer, {
     access: 'public',
     contentType: 'image/jpeg',

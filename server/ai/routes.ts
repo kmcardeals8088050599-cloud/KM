@@ -13,7 +13,7 @@ import {
   updateVehicleDraft,
 } from './db.js';
 import { approveDraft, markDraftArchived, markDraftSold, updateDraftPrice } from './publisher.js';
-import { renderBrandedImage, pickTemplate } from './promo-image.js';
+import { renderBrandedImage } from './promo-image.js';
 import { reprocessDraft } from './intake.js';
 import { listUnprocessedMessages } from './db.js';
 import { isAdminSender, whatsappCatalogueConfig } from './whatsapp-api.js';
@@ -152,20 +152,12 @@ ai.get('/ai/drafts/:id', authenticateAdmin, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Promo-template preview — sanity-check the branded marketing image before
+// Promo-image preview — sanity-check the branded marketing image before
 // trusting it on a real, live car. Renders on demand, nothing is stored.
+// There is a single approved KM Car Deals design, so no template selection.
 // ---------------------------------------------------------------------------
-const PROMO_TEMPLATES = ['classic', 'modern', 'bold'] as const;
-type PromoTemplate = (typeof PROMO_TEMPLATES)[number];
 
-function parseTemplateParam(value: unknown): PromoTemplate | undefined {
-  return typeof value === 'string' && (PROMO_TEMPLATES as readonly string[]).includes(value)
-    ? (value as PromoTemplate)
-    : undefined;
-}
-
-// Preview against a REAL draft's actual cover photo + vehicle data — the most useful
-// check: does this specific car's listing look right with each template?
+// Preview against a REAL draft's actual cover photo + vehicle data.
 ai.get('/ai/drafts/:id/promo-preview', authenticateAdmin, async (req, res) => {
   try {
     const draft = await getVehicleDraft(req.params.id);
@@ -176,27 +168,21 @@ ai.get('/ai/drafts/:id/promo-preview', authenticateAdmin, async (req, res) => {
     const images: any[] = Array.isArray(draft.images) ? draft.images : [];
     const cover = images.find((img) => img?.isPrimary) || images[0];
     if (!cover?.originalUrl) {
-      res.status(400).json({ error: 'This draft has no photo to preview a template with yet' });
+      res.status(400).json({ error: 'This draft has no photo to preview yet' });
       return;
     }
     const data = draft.data || {};
-    const template = parseTemplateParam(req.query.template) || pickTemplate(draft.id);
-    const buffer = await renderBrandedImage(
-      cover.originalUrl,
-      {
-        id: draft.id,
-        brand: data.brand,
-        model: data.model,
-        variant: data.variant,
-        year: data.manufacturingYear,
-        fuelType: data.fuelType,
-        transmission: data.transmission,
-        bodyType: data.bodyType,
-      },
-      template
-    );
+    const buffer = await renderBrandedImage(cover.originalUrl, {
+      id: draft.id,
+      brand: data.brand,
+      model: data.model,
+      variant: data.variant,
+      year: data.manufacturingYear,
+      fuelType: data.fuelType,
+      transmission: data.transmission,
+      bodyType: data.bodyType,
+    });
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('X-Promo-Template', template);
     res.setHeader('Cache-Control', 'no-store');
     res.send(buffer);
   } catch (err: any) {
@@ -204,8 +190,7 @@ ai.get('/ai/drafts/:id/promo-preview', authenticateAdmin, async (req, res) => {
   }
 });
 
-// Ad-hoc preview — any photo URL + manual vehicle fields, no draft required. Useful
-// for eyeballing all three templates side by side before any real car exists.
+// Ad-hoc preview — any photo URL + manual vehicle fields, no draft required.
 ai.get('/ai/promo-preview', authenticateAdmin, async (req, res) => {
   try {
     const imageUrl = typeof req.query.imageUrl === 'string' ? req.query.imageUrl : '';
@@ -214,23 +199,17 @@ ai.get('/ai/promo-preview', authenticateAdmin, async (req, res) => {
       return;
     }
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-    const template = parseTemplateParam(req.query.template) || 'classic';
-    const buffer = await renderBrandedImage(
-      imageUrl,
-      {
-        id: str(req.query.id) || 'preview',
-        brand: str(req.query.brand),
-        model: str(req.query.model),
-        variant: str(req.query.variant),
-        year: str(req.query.year),
-        fuelType: str(req.query.fuelType),
-        transmission: str(req.query.transmission),
-        bodyType: str(req.query.bodyType),
-      },
-      template
-    );
+    const buffer = await renderBrandedImage(imageUrl, {
+      id: str(req.query.id) || 'preview',
+      brand: str(req.query.brand),
+      model: str(req.query.model),
+      variant: str(req.query.variant),
+      year: str(req.query.year),
+      fuelType: str(req.query.fuelType),
+      transmission: str(req.query.transmission),
+      bodyType: str(req.query.bodyType),
+    });
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('X-Promo-Template', template);
     res.setHeader('Cache-Control', 'no-store');
     res.send(buffer);
   } catch (err: any) {
