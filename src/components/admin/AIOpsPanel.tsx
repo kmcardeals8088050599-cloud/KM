@@ -88,6 +88,8 @@ export const AIOpsPanel: React.FC = () => {
   const [priceInput, setPriceInput] = useState('');
   const [intakeText, setIntakeText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [promoPreview, setPromoPreview] = useState<{ template: string; url: string } | null>(null);
+  const [promoPreviewLoading, setPromoPreviewLoading] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -153,17 +155,44 @@ export const AIOpsPanel: React.FC = () => {
       const a = document.createElement('a');
       const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `km-car-deals-catalogue-${stamp}.csv`;
+      a.download = `km-car-deals-catalogue-${stamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setActionMsg('📄 Catalogue exported — product ids + prices included. Open in Excel.');
+      setActionMsg('📄 Catalogue exported as an Excel workbook — product ids + prices included.');
     } catch (err: any) {
       setError(err.message || 'Export failed');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handlePromoPreview = async (draftId: string, template: 'classic' | 'modern' | 'bold') => {
+    setPromoPreviewLoading(template);
+    setError('');
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`/api/ai/drafts/${draftId}/promo-preview?template=${template}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Preview failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      if (promoPreview?.url) URL.revokeObjectURL(promoPreview.url);
+      setPromoPreview({ template, url: URL.createObjectURL(blob) });
+    } catch (err: any) {
+      setError(err.message || 'Preview failed');
+    } finally {
+      setPromoPreviewLoading(null);
+    }
+  };
+
+  const closePromoPreview = () => {
+    if (promoPreview?.url) URL.revokeObjectURL(promoPreview.url);
+    setPromoPreview(null);
   };
 
   const priceLakh = (p?: number) =>
@@ -461,6 +490,17 @@ export const AIOpsPanel: React.FC = () => {
                 <button onClick={() => runAction(async () => aiRegenerate(detail.draft.id), '🔄 Regenerated.')} disabled={busy} className="min-h-[44px] px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40 transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:outline-none">
                   <RotateCcw className="w-3.5 h-3.5" /> Regenerate
                 </button>
+                {(['classic', 'modern', 'bold'] as const).map(t => (
+                  <button
+                    key={t}
+                    onClick={() => handlePromoPreview(detail.draft.id, t)}
+                    disabled={promoPreviewLoading !== null}
+                    className="min-h-[44px] px-4 py-2 bg-white border border-slate-200 hover:border-slate-900 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-40 transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:outline-none"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    {promoPreviewLoading === t ? 'Rendering…' : `Preview: ${t[0].toUpperCase()}${t.slice(1)}`}
+                  </button>
+                ))}
                 <div className="flex items-center gap-2 px-3 py-1 min-h-[44px] bg-white border border-slate-200 rounded-xl flex-1 sm:flex-none">
                   <DollarSign className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <input
@@ -488,6 +528,32 @@ export const AIOpsPanel: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {promoPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={closePromoPreview}
+        >
+          <div className="bg-white rounded-2xl overflow-hidden max-w-2xl w-full" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <p className="text-sm font-bold text-slate-900">
+                Promo template preview — {promoPreview.template[0].toUpperCase()}{promoPreview.template.slice(1)}
+              </p>
+              <button
+                onClick={closePromoPreview}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:outline-none"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img src={promoPreview.url} alt={`${promoPreview.template} template preview`} className="w-full h-auto" />
+            <p className="px-4 py-3 text-[11px] text-slate-500">
+              This is a render-only preview — nothing has been saved or published. Approving the draft brands the
+              cover photo for real using whichever template this car is assigned.
+            </p>
           </div>
         </div>
       )}

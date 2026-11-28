@@ -24,6 +24,7 @@
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.2.3",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.0",
     "helmet": "^8.3.0",
@@ -33,6 +34,7 @@
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "react-router-dom": "^7.18.1",
+    "sharp": "^0.33.5",
     "uuid": "^14.0.1",
     "vite": "^6.2.3",
     "zod": "^4.4.3"
@@ -57,6 +59,7 @@
     "bcrypt@6.0.0": true,
     "esbuild@0.27.0": true,
     "esbuild@0.25.12": true,
-    "esbuild@0.28.1": true
+    "esbuild@0.28.1": true,
+    "sharp@0.33.5": true
   }
 }

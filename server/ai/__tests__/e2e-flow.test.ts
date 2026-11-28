@@ -21,7 +21,42 @@ import type { Server } from 'http';
 // ---------------------------------------------------------------------------
 vi.mock('../provider/ollama.js', () => {
   function respond(combined: string): string {
+    // Content-aware so a second, different car on the same thread extracts as itself
+    // (the dealer-operator rotation stages send a Mahindra Thar after a Toyota Fortuner).
+    const isThar = combined.includes('Thar');
     if (combined.includes('You are the vehicle intake agent')) {
+      if (isThar) {
+        return JSON.stringify({
+          brand: 'Mahindra',
+          model: 'Thar',
+          variant: 'LX 4x4',
+          manufacturing_year: 2023,
+          fuel_type: 'Diesel',
+          transmission: 'Manual',
+          body_type: 'SUV',
+          odometer_km: 20000,
+          owner_count: '1st Owner',
+          price: 1800000,
+          location: 'Kalaburagi',
+          confidence: {
+            brand: 0.98, model: 0.98, manufacturing_year: 0.99, fuel_type: 0.97,
+            transmission: 0.97, body_type: 0.9, odometer_km: 0.99, owner_count: 0.95, price: 0.99,
+          },
+          provenance: {
+            brand: { source: 'whatsapp_text', confidence: 'high' },
+            model: { source: 'whatsapp_text', confidence: 'high' },
+            manufacturing_year: { source: 'whatsapp_text', confidence: 'high' },
+            fuel_type: { source: 'ai_inference', confidence: 'high' },
+            transmission: { source: 'ai_inference', confidence: 'high' },
+            body_type: { source: 'ai_inference', confidence: 'medium' },
+            odometer_km: { source: 'whatsapp_text', confidence: 'high' },
+            owner_count: { source: 'whatsapp_text', confidence: 'high' },
+            price: { source: 'whatsapp_text', confidence: 'high' },
+          },
+          unknown: [],
+          notes: 'Second car on the same dealer thread.',
+        });
+      }
       return JSON.stringify({
         brand: 'Toyota',
         model: 'Fortuner',
@@ -101,6 +136,13 @@ vi.mock('../provider/ollama.js', () => {
 // ---------------------------------------------------------------------------
 type Row = Record<string, any>;
 interface Filter { op: 'eq' | 'is' | 'not' | 'gte' | 'lte' | 'lt' | 'gt'; col: string; val: any }
+
+// The real promo-image renderer does a network fetch + image processing — irrelevant to
+// this test's state-machine assertions, and the fixtures' fake image URLs would only ever
+// fail (harmlessly, publisher swallows the error) — mock it out so approve stays fast/quiet.
+vi.mock('../promo-image.js', () => ({
+  generateAndUploadPromoImage: vi.fn(async () => 'https://blob.e2e/cars/promo/branded.jpg'),
+}));
 
 vi.mock('../../supabase.js', () => {
   class QueryBuilder {
@@ -479,5 +521,87 @@ describe('END-TO-END: KM Car Deals AI — production flow over real HTTP', () =>
       headers: { Authorization: 'Bearer not-a-real-token' },
     });
     expect(bad.status).toBe(401);
+  });
+
+  // -------------------------------------------------------------------------
+  // Dealer-operator rotation over REAL HTTP: ONE WhatsApp thread carries MANY
+  // cars over time. After car #1 publishes, a DIFFERENT car from the same admin
+  // number must open a NEW draft (vd-<conv>-1) — not be dropped, not be merged.
+  // -------------------------------------------------------------------------
+  const ADMIN_PHONE = '919999000000';
+  const convDraftId = `vd-conv-${ADMIN_PHONE}`;
+  const secondDraftId = `vd-conv-${ADMIN_PHONE}-1`;
+  const waText = (wamid: string, body: string, from = ADMIN_PHONE) => ({
+    object: 'whatsapp_business_account',
+    entry: [{
+      changes: [{
+        value: {
+          messaging_product: 'whatsapp',
+          messages: [{ from, id: wamid, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body } }],
+        },
+        field: 'messages',
+      }],
+    }],
+  });
+
+  it('stage 13: dealer submits car #1 on WhatsApp → intake opens a draft on the admin conversation', async () => {
+    process.env.WHATSAPP_ADMIN_PHONE = ADMIN_PHONE;
+    const { status } = await api('/api/whatsapp/webhook', json(
+      waText('wamid-rot-1', 'Toyota Fortuner 2022, 2.8 diesel automatic, 48000 km, first owner, ₹32.5 lakh')
+    ));
+    expect(status).toBe(200);
+
+    const detail = await api(`/api/ai/drafts/${convDraftId}`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(detail.status).toBe(200);
+    expect(detail.body.draft.data).toMatchObject({ brand: 'Toyota', model: 'Fortuner' });
+    // No photos yet → not publishable, parked INCOMPLETE (never auto-published half-done).
+    expect(detail.body.draft.state).toBe('INCOMPLETE');
+  });
+
+  it('stage 14: dealer sends photos → car #1 completes and AUTO-PUBLISHES (admin trust)', async () => {
+    const { updateVehicleDraft } = await import('../db.js');
+    await updateVehicleDraft(convDraftId, {
+      images: ['https://blob.e2e/rot/1.jpg', 'https://blob.e2e/rot/2.jpg', 'https://blob.e2e/rot/3.jpg'],
+    });
+    // A follow-up message re-runs intake: now complete WITH photos → auto-publish.
+    const { status } = await api('/api/whatsapp/webhook', json(
+      waText('wamid-rot-1b', 'Toyota Fortuner 2022, confirmed, please list it')
+    ));
+    expect(status).toBe(200);
+
+    const detail = await api(`/api/ai/drafts/${convDraftId}`, { headers: { Authorization: `Bearer ${token}` } });
+    expect(detail.body.draft.state).toBe('PUBLISHED');
+    expect(detail.body.draft.publishedCarId).toBeTruthy();
+    expect(detail.body.draft.content?.websiteTitle).toContain('Fortuner');
+  });
+
+  it('stage 15: a DIFFERENT car from the same number rotates to a NEW draft (not dropped, not merged)', async () => {
+    const { status } = await api('/api/whatsapp/webhook', json(
+      waText('wamid-rot-2', 'Mahindra Thar 2023 LX 4x4, 20000 km, first owner, ₹18 lakh')
+    ));
+    expect(status).toBe(200);
+
+    const { __tables } = await import('../../supabase.js');
+    const msgs = (__tables as any).whatsapp_messages.filter((m: any) => m.conversation_id === `conv-${ADMIN_PHONE}`);
+    const drafts = (__tables as any).vehicle_drafts.filter((d: any) => d.conversation_id === `conv-${ADMIN_PHONE}`);
+    console.log('DEBUG msgs', msgs.map((m: any) => ({ id: m.external_id, at: m.created_at, processed: m.processed })));
+    console.log('DEBUG drafts', drafts.map((d: any) => ({ id: d.id, state: d.state, updatedAt: d.updated_at, model: d.data?.model })));
+
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // Car #1 is untouched — still PUBLISHED under its own draft.
+    const first = await api(`/api/ai/drafts/${convDraftId}`, { headers });
+    expect(first.body.draft.state).toBe('PUBLISHED');
+    expect(first.body.draft.data.model).toBe('Fortuner');
+
+    // Car #2 opened a NEW, distinct draft scoped to messages after car #1 finished.
+    const second = await api(`/api/ai/drafts/${secondDraftId}`, { headers });
+    expect(second.status).toBe(200);
+    expect(second.body.draft.id).toBe(secondDraftId);
+    expect(second.body.draft.data).toMatchObject({ brand: 'Mahindra', model: 'Thar' });
+    // Fresh draft, no photos yet → parked INCOMPLETE, ready for the dealer to add pics.
+    expect(second.body.draft.state).toBe('INCOMPLETE');
+
+    delete process.env.WHATSAPP_ADMIN_PHONE;
   });
 });

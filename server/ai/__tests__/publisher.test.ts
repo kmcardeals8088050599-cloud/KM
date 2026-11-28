@@ -51,6 +51,9 @@ vi.mock('../whatsapp-api.js', () => ({
   sendWhatsAppText: vi.fn(),
   publishCatalogueProduct: vi.fn(),
 }));
+vi.mock('../promo-image.js', () => ({
+  generateAndUploadPromoImage: vi.fn(async () => 'https://blob.test/cars/promo/branded.jpg'),
+}));
 
 import { publishChannels, approveDraft } from '../publisher.js';
 import { storePublishEntry } from '../db.js';

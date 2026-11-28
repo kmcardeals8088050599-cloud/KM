@@ -13,6 +13,7 @@ import {
   updateVehicleDraft,
 } from './db.js';
 import { approveDraft, markDraftArchived, markDraftSold, updateDraftPrice } from './publisher.js';
+import { renderBrandedImage, pickTemplate } from './promo-image.js';
 import { reprocessDraft } from './intake.js';
 import { listUnprocessedMessages } from './db.js';
 import { isAdminSender, whatsappCatalogueConfig } from './whatsapp-api.js';
@@ -147,6 +148,93 @@ ai.get('/ai/drafts/:id', authenticateAdmin, async (req, res) => {
     res.json({ draft, messages, publishLog });
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to fetch draft', details: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Promo-template preview — sanity-check the branded marketing image before
+// trusting it on a real, live car. Renders on demand, nothing is stored.
+// ---------------------------------------------------------------------------
+const PROMO_TEMPLATES = ['classic', 'modern', 'bold'] as const;
+type PromoTemplate = (typeof PROMO_TEMPLATES)[number];
+
+function parseTemplateParam(value: unknown): PromoTemplate | undefined {
+  return typeof value === 'string' && (PROMO_TEMPLATES as readonly string[]).includes(value)
+    ? (value as PromoTemplate)
+    : undefined;
+}
+
+// Preview against a REAL draft's actual cover photo + vehicle data — the most useful
+// check: does this specific car's listing look right with each template?
+ai.get('/ai/drafts/:id/promo-preview', authenticateAdmin, async (req, res) => {
+  try {
+    const draft = await getVehicleDraft(req.params.id);
+    if (!draft) {
+      res.status(404).json({ error: 'Draft not found' });
+      return;
+    }
+    const images: any[] = Array.isArray(draft.images) ? draft.images : [];
+    const cover = images.find((img) => img?.isPrimary) || images[0];
+    if (!cover?.originalUrl) {
+      res.status(400).json({ error: 'This draft has no photo to preview a template with yet' });
+      return;
+    }
+    const data = draft.data || {};
+    const template = parseTemplateParam(req.query.template) || pickTemplate(draft.id);
+    const buffer = await renderBrandedImage(
+      cover.originalUrl,
+      {
+        id: draft.id,
+        brand: data.brand,
+        model: data.model,
+        variant: data.variant,
+        year: data.manufacturingYear,
+        fuelType: data.fuelType,
+        transmission: data.transmission,
+        bodyType: data.bodyType,
+      },
+      template
+    );
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('X-Promo-Template', template);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to render preview', details: err.message });
+  }
+});
+
+// Ad-hoc preview — any photo URL + manual vehicle fields, no draft required. Useful
+// for eyeballing all three templates side by side before any real car exists.
+ai.get('/ai/promo-preview', authenticateAdmin, async (req, res) => {
+  try {
+    const imageUrl = typeof req.query.imageUrl === 'string' ? req.query.imageUrl : '';
+    if (!imageUrl) {
+      res.status(400).json({ error: 'imageUrl query param is required' });
+      return;
+    }
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    const template = parseTemplateParam(req.query.template) || 'classic';
+    const buffer = await renderBrandedImage(
+      imageUrl,
+      {
+        id: str(req.query.id) || 'preview',
+        brand: str(req.query.brand),
+        model: str(req.query.model),
+        variant: str(req.query.variant),
+        year: str(req.query.year),
+        fuelType: str(req.query.fuelType),
+        transmission: str(req.query.transmission),
+        bodyType: str(req.query.bodyType),
+      },
+      template
+    );
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('X-Promo-Template', template);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to render preview', details: err.message });
   }
 });
 
