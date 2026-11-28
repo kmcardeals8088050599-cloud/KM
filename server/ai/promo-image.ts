@@ -1,12 +1,21 @@
 // Branded Promotional Image Generator.
 //
-// Takes the seller's raw cover photo and composites it onto one of several
-// professional KM Car Deals marketing templates (logo bar, gradient scrim,
-// vehicle title/specs, trust badges, contact line). This is what makes the
-// published listing look like a branded ad everywhere it travels — website,
-// WhatsApp Business Catalogue, Instagram, or someone forwarding the photo
-// itself — since the branding is baked into the pixels at publish time, not
-// dependent on any platform chrome.
+// Takes the seller's raw cover photo and composites the single approved
+// KM Car Deals template on top: the real brand logo in a clean white band
+// above the vehicle, and a dealership display plate ("KM CAR DEALS" only)
+// near the bottom. This is what makes the published listing look like a
+// branded ad everywhere it travels — website, WhatsApp Business Catalogue,
+// Instagram, or someone forwarding the photo itself — since the branding is
+// baked into the pixels at publish time, not dependent on any platform chrome.
+//
+// Hard rules (non-negotiable, per the approved brand spec):
+//  - The vehicle photograph itself is never regenerated, recolored, or
+//    reshaped — only cropped the same way the website's own car cards crop
+//    it (CarCard.tsx: 4:3, object-cover), and branding is composited on top.
+//  - The logo is the SAME monogram + wordmark used sitewide (KmLogo.tsx),
+//    never a reinvented mark.
+//  - The display plate reads exactly "KM CAR DEALS" — no tagline, no extra
+//    symbols, no fabricated registration number.
 //
 // Hard rule inherited from images.ts: the seller's ORIGINAL photo is never
 // touched or replaced in storage — this generates a new derived asset and
@@ -18,19 +27,54 @@
 // rendered as empty glyph boxes). Satori sidesteps this entirely: it shapes
 // text into vector <path> outlines itself, in pure JS, using the font buffer
 // we hand it directly — the SVG that reaches sharp afterward contains only
-// paths/rects, nothing that depends on librsvg's font resolution.
+// paths/rects/embedded raster images, nothing that depends on librsvg's font
+// resolution. The logo *icon* is pure vector fills (no text), so it rasterizes
+// cleanly via sharp/librsvg on its own; we embed that raster as a data-URI
+// <img> inside the satori tree so the whole overlay still renders in one pass.
 
 import sharp from 'sharp';
 import satori from 'satori';
 import { put } from '@vercel/blob';
-import { BRAND_CONFIG } from './config.js';
 import { INTER_BOLD_TTF_BASE64 } from './assets/inter-bold-font.js';
 
 const CANVAS_WIDTH = 1200;
 const CANVAS_HEIGHT = 900; // 4:3 — matches the site's car-card aspect ratio
-const CONTACT_LINE = '+91 81239 91847 · Kalaburagi';
 
 const INTER_BOLD_BUFFER = Buffer.from(INTER_BOLD_TTF_BASE64, 'base64');
+
+// The exact monogram used sitewide (src/components/common/KmLogo.tsx) — pure
+// vector fills, no text/fonts, so it's safe to rasterize via sharp/librsvg.
+const LOGO_ICON_SVG = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" fill="none">
+  <path
+    d="M 100 550 V 380 L 485 100 V 550 Z
+       M 485 170 L 320 290 V 360 L 485 240 Z
+       M 170 480 H 415 V 410 H 340 L 260 335 L 170 400 Z"
+    fill="#0f172a"
+    fill-rule="evenodd"
+  />
+  <path
+    d="M 515 100 L 900 380 V 550 H 515 Z
+       M 580 550 V 217 L 645 264 V 550 Z
+       M 710 550 V 311 L 775 358 V 550 Z"
+    fill="#0f172a"
+    fill-rule="evenodd"
+  />
+</svg>
+`;
+
+// Rasterized once per process and reused — the logo never changes per car.
+let logoIconPngDataUriPromise: Promise<string> | null = null;
+function getLogoIconDataUri(): Promise<string> {
+  if (!logoIconPngDataUriPromise) {
+    logoIconPngDataUriPromise = sharp(Buffer.from(LOGO_ICON_SVG))
+      .resize({ height: LOGO_ICON_HEIGHT * 2 }) // 2x for a crisp raster at final display size
+      .png()
+      .toBuffer()
+      .then(buf => `data:image/png;base64,${buf.toString('base64')}`);
+  }
+  return logoIconPngDataUriPromise;
+}
 
 export interface PromoImageCarInfo {
   id: string;
@@ -50,18 +94,10 @@ function el(type: string, style: Record<string, any>, children?: SatoriNode | Sa
   return { type, props: { style, ...(children !== undefined ? { children } : {}) } };
 }
 
-function titleFor(car: PromoImageCarInfo): string {
-  const parts = [car.brand, car.model, car.variant].filter(Boolean);
-  return parts.join(' ').trim() || 'Pre-Owned Vehicle';
-}
-
-function subtitleFor(car: PromoImageCarInfo): string {
-  const parts = [car.year, car.fuelType, car.transmission, car.bodyType].filter(Boolean);
-  return parts.join('  ·  ');
-}
-
-// Deterministic template choice — same car always renders the same template
-// (stable re-publishes), but the fleet of listings feels varied overall.
+// Deterministic template choice kept for API/back-compat (the admin preview
+// UI and publish pipeline both pass a template name) — all three now render
+// the single approved brand template, so every listing stays visually
+// consistent regardless of which one is requested.
 export function pickTemplate(carId: string): 'classic' | 'modern' | 'bold' {
   let hash = 0;
   for (let i = 0; i < carId.length; i++) hash = (hash * 31 + carId.charCodeAt(i)) >>> 0;
@@ -69,69 +105,64 @@ export function pickTemplate(carId: string): 'classic' | 'modern' | 'bold' {
   return templates[hash % templates.length];
 }
 
-const GOLD = BRAND_CONFIG.primaryBrandColor; // '#d97706'
-const INK = '#1d1d1f'; // near-black text, reads cleanly on light panels
-const MUTED = '#55565c';
+const NAVY = '#0f172a';
+const SLATE = '#64748b';
 const PANEL = '#ffffff';
 const abs = { position: 'absolute' as const };
 
-// A single minimal, light-themed layout: thin white logo bar on top, a
-// clean white info panel at the bottom, gold used only as a thin accent —
-// never as a block behind the photo, so the original car always reads
-// clearly against a light background instead of being framed in dark bands.
-function classicOverlay(title: string, subtitle: string): SatoriNode {
+const LOGO_ICON_HEIGHT = 92;
+const LOGO_ICON_WIDTH = Math.round((LOGO_ICON_HEIGHT * 1000) / 650);
+const LOGO_BAND_HEIGHT = 170;
+
+const PLATE_WIDTH = 420;
+const PLATE_HEIGHT = 78;
+
+// The single approved KM Car Deals template: the real sitewide logo in a
+// clean white band above the vehicle, and a dealership display plate
+// reading exactly "KM CAR DEALS" — nothing else. No price/spec text, no
+// taglines on the plate, no extra badges: this reproduces the approved
+// reference image as closely as a fixed overlay (rather than per-photo
+// object detection) allows.
+function canonicalOverlay(logoIconDataUri: string): SatoriNode {
+  const logoTop = Math.round((LOGO_BAND_HEIGHT - LOGO_ICON_HEIGHT) / 2);
+  const lockupLeft = Math.round(CANVAS_WIDTH / 2 - (LOGO_ICON_WIDTH + 330) / 2);
+  const textLeft = lockupLeft + LOGO_ICON_WIDTH + 18;
+  const plateLeft = Math.round((CANVAS_WIDTH - PLATE_WIDTH) / 2);
+  const plateTop = CANVAS_HEIGHT - 170;
+
   return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 210, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: 210, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: 22, left: 40, fontSize: 30, fontWeight: 700, color: INK, display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 28, right: 40, fontSize: 16, fontWeight: 600, color: GOLD, display: 'flex' }, '100% NON-ACCIDENTAL'),
-    el('div', { ...abs, top: 100, left: 40, fontSize: 44, fontWeight: 800, color: INK, display: 'flex' }, title),
-    el('div', { ...abs, top: 155, left: 40, fontSize: 22, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 70, left: 0, width: CANVAS_WIDTH, height: 70, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 73, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 48, left: 40, fontSize: 19, fontWeight: 600, color: GOLD, display: 'flex' }, '150-Point Inspected · Verified Odometer'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 48, right: 40, fontSize: 19, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
+    // Logo band
+    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: LOGO_BAND_HEIGHT, display: 'flex', backgroundColor: PANEL }),
+    {
+      type: 'img',
+      props: {
+        src: logoIconDataUri,
+        style: { ...abs, top: logoTop, left: lockupLeft, width: LOGO_ICON_WIDTH, height: LOGO_ICON_HEIGHT },
+      },
+    } as SatoriNode,
+    el('div', { ...abs, top: logoTop + 2, left: textLeft, fontSize: 44, fontWeight: 800, color: NAVY, letterSpacing: -1, display: 'flex' }, 'KM CAR DEALS'),
+    el('div', { ...abs, top: logoTop + 58, left: textLeft, fontSize: 15, fontWeight: 700, color: SLATE, letterSpacing: 4, display: 'flex' }, 'MULTI BRAND PRE OWNED CARS'),
+
+    // Dealership display plate — reads exactly "KM CAR DEALS", nothing else
+    el('div', {
+      ...abs,
+      top: plateTop,
+      left: plateLeft,
+      width: PLATE_WIDTH,
+      height: PLATE_HEIGHT,
+      display: 'flex',
+      backgroundColor: '#ffffff',
+      borderRadius: 10,
+      border: '3px solid #0a0a0a',
+      alignItems: 'center',
+      justifyContent: 'center',
+    }, el('div', { fontSize: 36, fontWeight: 800, color: '#0a0a0a', letterSpacing: 3, display: 'flex' }, 'KM CAR DEALS')),
   ]);
 }
 
-function modernOverlay(title: string, subtitle: string): SatoriNode {
-  return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 100, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: 24, left: 40, width: 52, height: 52, borderRadius: 12, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
-      el('div', { fontSize: 24, fontWeight: 800, color: '#ffffff', display: 'flex' }, 'KM')),
-    el('div', { ...abs, top: 28, left: 108, fontSize: 25, fontWeight: 700, color: INK, display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 60, left: 108, fontSize: 14, fontWeight: 500, color: MUTED, display: 'flex' }, 'Multi Brand Pre-Owned Cars'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 0, width: CANVAS_WIDTH, height: 170, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 148, left: 40, fontSize: 42, fontWeight: 800, color: INK, display: 'flex' }, title),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 98, left: 40, fontSize: 21, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 55, left: 40, fontSize: 17, fontWeight: 600, color: GOLD, display: 'flex' }, '150-Point Inspected  ·  Non-Accidental Guarantee'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 55, right: 40, fontSize: 17, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
-  ]);
-}
-
-function boldOverlay(title: string, subtitle: string): SatoriNode {
-  return el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT, display: 'flex' }, [
-    el('div', { ...abs, top: 0, left: 0, width: CANVAS_WIDTH, height: 84, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: 26, left: 40, fontSize: 32, fontWeight: 800, color: INK, display: 'flex' }, 'KM CAR DEALS'),
-    el('div', { ...abs, top: 32, right: 40, fontSize: 18, fontWeight: 700, color: GOLD, display: 'flex' }, 'KALABURAGI'),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 195, left: 0, width: CANVAS_WIDTH, height: 195, display: 'flex', backgroundColor: PANEL }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 195, left: 0, width: CANVAS_WIDTH, height: 3, display: 'flex', backgroundColor: GOLD }),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 170, left: 40, fontSize: 42, fontWeight: 800, color: INK, display: 'flex' }, title),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 118, left: 40, fontSize: 21, fontWeight: 500, color: MUTED, display: 'flex' }, subtitle),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 68, left: 40, width: 420, height: 38, borderRadius: 19, display: 'flex', backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
-      el('div', { fontSize: 16, fontWeight: 700, color: '#ffffff', display: 'flex' }, '100% NON-ACCIDENTAL · 150-PT CHECK')),
-    el('div', { ...abs, top: CANVAS_HEIGHT - 58, right: 40, fontSize: 19, fontWeight: 600, color: INK, display: 'flex' }, CONTACT_LINE),
-  ]);
-}
-
-async function buildOverlaySvg(template: 'classic' | 'modern' | 'bold', car: PromoImageCarInfo): Promise<string> {
-  const title = titleFor(car);
-  const subtitle = subtitleFor(car);
-  const tree =
-    template === 'modern' ? modernOverlay(title, subtitle) :
-    template === 'bold' ? boldOverlay(title, subtitle) :
-    classicOverlay(title, subtitle);
+async function buildOverlaySvg(): Promise<string> {
+  const logoIconDataUri = await getLogoIconDataUri();
+  const tree = canonicalOverlay(logoIconDataUri);
 
   return satori(tree as any, {
     width: CANVAS_WIDTH,
@@ -141,15 +172,16 @@ async function buildOverlaySvg(template: 'classic' | 'modern' | 'bold', car: Pro
 }
 
 /**
- * Fetches the source photo, composites the chosen branded template on top,
- * and returns a flattened JPEG buffer ready to upload.
+ * Fetches the source photo, composites the approved branded template on
+ * top, and returns a flattened JPEG buffer ready to upload. The `template`
+ * parameter is accepted for API back-compat but no longer changes the
+ * output — there is a single approved KM Car Deals template.
  */
 export async function renderBrandedImage(
   sourceImageUrl: string,
-  car: PromoImageCarInfo,
-  template?: 'classic' | 'modern' | 'bold'
+  _car: PromoImageCarInfo,
+  _template?: 'classic' | 'modern' | 'bold'
 ): Promise<Buffer> {
-  const chosen = template || pickTemplate(car.id);
   const res = await fetch(sourceImageUrl);
   if (!res.ok) throw new Error(`Failed to fetch source image (${res.status})`);
   const sourceBuffer = Buffer.from(await res.arrayBuffer());
@@ -157,12 +189,12 @@ export async function renderBrandedImage(
   // Same treatment the website's own car cards use for every listing photo
   // (CarCard.tsx: a 4:3 box, object-cover) — this canvas is already 4:3, so
   // cropping it the identical way keeps the promo image consistent with how
-  // the car already looks everywhere else on the site, instead of inventing
-  // a different crop/letterbox style just for this one surface.
+  // the car already looks everywhere else on the site. The vehicle photo
+  // itself is never regenerated or altered beyond this crop.
   const base = sharp(sourceBuffer)
     .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'attention' });
 
-  const overlaySvg = await buildOverlaySvg(chosen, car);
+  const overlaySvg = await buildOverlaySvg();
 
   return base
     .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
