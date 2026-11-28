@@ -153,12 +153,12 @@ export const AIOpsPanel: React.FC = () => {
       const a = document.createElement('a');
       const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `km-car-deals-catalogue-${stamp}.csv`;
+      a.download = `km-car-deals-catalogue-${stamp}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setActionMsg('📄 Catalogue exported — product ids + prices included. Open in Excel.');
+      setActionMsg('📄 Catalogue exported as an Excel workbook — product ids + prices included.');
     } catch (err: any) {
       setError(err.message || 'Export failed');
     } finally {

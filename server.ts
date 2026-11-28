@@ -42,6 +42,7 @@ import {
 } from './server/whatsapp.js';
 import aiRoutes from './server/ai/routes.js';
 import { assertProductionConfig } from './server/prod-guards.js';
+import { buildCatalogueWorkbook } from './server/workbook.js';
 
 const LOGIN_RATE_LIMIT = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -173,18 +174,21 @@ export async function createApp() {
     }
   });
 
-  // GET Catalogue export (admin only) — openable in Excel, product ids + prices included.
+  // GET Catalogue export (admin only) - a real .xlsx workbook (not CSV), product ids + prices included.
   // Registered before /api/cars/:id so the :id param never swallows "export".
   app.get('/api/cars/export', authenticateAdmin, async (_req, res) => {
     try {
       const rows = await getCarExportRows();
-      const csv = buildCatalogueCsv(rows);
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      const workbook = await buildCatalogueWorkbook(rows as any);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="km-car-deals-catalogue-${new Date().toISOString().slice(0, 10)}.csv"`
+        `attachment; filename="km-car-deals-catalogue-${new Date().toISOString().slice(0, 10)}.xlsx"`
       );
-      res.send(`\uFEFF${csv}`);
+      res.send(workbook);
     } catch (err: any) {
       res.status(500).json({ error: 'Failed to export catalogue', details: err.message });
     }
@@ -591,62 +595,3 @@ function stripPublicPrice(car: Car): Car {
   return rest as Car;
 }
 
-const EXPORT_HEADERS = [
-  'Product ID',
-  'Draft ID',
-  'Draft State',
-  'Title',
-  'Brand',
-  'Model',
-  'Variant',
-  'Year',
-  'Price (Rs)',
-  'Odometer (km)',
-  'Fuel',
-  'Transmission',
-  'Body Type',
-  'Owner Count',
-  'Colour',
-  'Location',
-  'RTO',
-  'Status',
-  'Image Count',
-  'Features',
-  'Created At',
-] as const;
-
-const EXPORT_FIELDS: (keyof Awaited<ReturnType<typeof getCarExportRows>>[number])[] = [
-  'productId',
-  'draftId',
-  'draftState',
-  'title',
-  'brand',
-  'model',
-  'variant',
-  'year',
-  'price',
-  'odometerKm',
-  'fuelType',
-  'transmission',
-  'bodyType',
-  'ownerCount',
-  'color',
-  'location',
-  'rto',
-  'status',
-  'imageCount',
-  'features',
-  'createdAt',
-];
-
-function buildCatalogueCsv(rows: Awaited<ReturnType<typeof getCarExportRows>>): string {
-  const esc = (v: unknown): string => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const lines = [EXPORT_HEADERS.join(',')];
-  for (const row of rows) {
-    lines.push(EXPORT_FIELDS.map(f => esc(row[f])).join(','));
-  }
-  return lines.join('\r\n');
-}

@@ -41,6 +41,54 @@ function assertRequirementsMet(draft: any): void {
   );
 }
 
+// Generates the branded promotional image for a draft's cover photo (if not already
+// branded) and persists the derived URL onto that image's `website`/`whatsapp`/
+// `instagram` variants. Idempotent: a branded image is tagged so re-running
+// (e.g. a partial-publish retry) never re-renders or re-uploads it.
+async function brandCoverPhoto(draft: any): Promise<void> {
+  const images: any[] = Array.isArray(draft.images) ? draft.images : [];
+  if (images.length === 0) return;
+
+  const coverIndex = images.findIndex((img) => img.isPrimary);
+  const idx = coverIndex >= 0 ? coverIndex : 0;
+  const cover = images[idx];
+  if (!cover?.originalUrl || cover.variants?.brandedAt) return; // already branded
+
+  try {
+    const data = draft.data || {};
+    const brandedUrl = await generateAndUploadPromoImage(cover.originalUrl, {
+      id: draft.id,
+      brand: data.brand,
+      model: data.model,
+      variant: data.variant,
+      year: data.manufacturingYear,
+      fuelType: data.fuelType,
+      transmission: data.transmission,
+      bodyType: data.bodyType,
+    });
+
+    const updatedImages = images.map((img, i) =>
+      i === idx
+        ? {
+            ...img,
+            variants: {
+              ...img.variants,
+              website: brandedUrl,
+              whatsapp: brandedUrl,
+              instagram: brandedUrl,
+              brandedAt: new Date().toISOString(),
+            },
+          }
+        : img
+    );
+    await updateVehicleDraft(draft.id, { images: updatedImages });
+  } catch (err) {
+    // Best-effort only — never block a publish because the promo render failed
+    // (e.g. transient fetch error on the source photo). Channels fall back to
+    // the original photo automatically since variants.website defaults to it.
+  }
+}
+
 async function retry<T>(fn: () => Promise<T>, retries = 3, delayMs = 350): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -63,6 +111,7 @@ function deterministicCarId(draftId: string): string {
 import type { PublishResult, PublishEntry, VehicleDraftState } from '../../src/types/ai.js';
 import { publishToInstagram } from './instagram.js';
 import { sendWhatsAppText, publishCatalogueProduct } from './whatsapp-api.js';
+import { generateAndUploadPromoImage } from './promo-image.js';
 
 export interface PublishContext {
   requestId: string;
@@ -82,7 +131,9 @@ function draftToCarPayload(draft: any) {
   const title = draft.content?.websiteTitle ||
     `${data.manufacturingYear || ''} ${data.brand || ''} ${data.model || ''} ${data.variant || ''}`.trim();
 
-  const images = (draft.images || []).map((img: any) => img.originalUrl).filter(Boolean);
+  // Prefer the branded promo image (website variant) once generated at approve time;
+  // falls back to the original photo for any image not yet branded.
+  const images = (draft.images || []).map((img: any) => img.variants?.website || img.originalUrl).filter(Boolean);
 
   return {
     title,
@@ -113,9 +164,16 @@ export async function approveDraft(draftId: string, ctx: PublishContext): Promis
   // Professional gate: nothing is uploaded to the catalogue until every requirement is met.
   assertRequirementsMet(draft);
 
+  // Brand the cover photo once per draft: composite it onto a KM Car Deals promotional
+  // template so every channel (website hero, WhatsApp Catalogue, Instagram) — and anyone
+  // who forwards the photo — carries the branding in the pixels themselves. Best-effort:
+  // a rendering failure never blocks the publish, it just leaves that image un-branded.
+  await brandCoverPhoto(draft);
+  const branded = (await getVehicleDraft(draftId)) || draft; // pick up the branded image variant just persisted
+
   // REVIEW → APPROVED (admin or system auto-publish). Idempotent: an already-APPROVED
   // draft is a retry of a partial publish, so it may be approved again.
-  const approved = draft.state === 'APPROVED' ? draft : (assertTransition(draft.state as VehicleDraftState, 'APPROVED', ctx.actorType), await retry(() => updateVehicleDraft(draftId, { state: 'APPROVED' })));
+  const approved = branded.state === 'APPROVED' ? branded : (assertTransition(branded.state as VehicleDraftState, 'APPROVED', ctx.actorType), await retry(() => updateVehicleDraft(draftId, { state: 'APPROVED' })));
 
   // Idempotent car creation: reuse an existing published car, else the deterministic
   // car id for this draft if a partial publish already created the row, else create.
