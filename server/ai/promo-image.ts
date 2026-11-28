@@ -154,33 +154,18 @@ export async function renderBrandedImage(
   if (!res.ok) throw new Error(`Failed to fetch source image (${res.status})`);
   const sourceBuffer = Buffer.from(await res.arrayBuffer());
 
-  // Studio-backdrop technique: a heavily blurred, cover-fit copy of the same
-  // photo fills the whole canvas (no flat/plain letterbox bars), and the
-  // sharp, untouched original is layered centered on top at 'contain' so the
-  // whole vehicle stays visible exactly as photographed — never cropped —
-  // while the background still looks like a deliberate professional backdrop.
-  const backdrop = await sharp(sourceBuffer)
-    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'attention' })
-    .blur(42)
-    .modulate({ brightness: 1.04, saturation: 0.9 })
-    .linear(0.82, 12) // dim/flatten slightly so the sharp foreground pops
-    .toBuffer();
-
-  const foreground = await sharp(sourceBuffer)
-    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, {
-      fit: 'contain',
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
-    .png()
-    .toBuffer();
+  // Same treatment the website's own car cards use for every listing photo
+  // (CarCard.tsx: a 4:3 box, object-cover) — this canvas is already 4:3, so
+  // cropping it the identical way keeps the promo image consistent with how
+  // the car already looks everywhere else on the site, instead of inventing
+  // a different crop/letterbox style just for this one surface.
+  const base = sharp(sourceBuffer)
+    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'attention' });
 
   const overlaySvg = await buildOverlaySvg(chosen, car);
 
-  return sharp(backdrop)
-    .composite([
-      { input: foreground, top: 0, left: 0 },
-      { input: Buffer.from(overlaySvg), top: 0, left: 0 },
-    ])
+  return base
+    .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
     .jpeg({ quality: 88 })
     .toBuffer();
 }
