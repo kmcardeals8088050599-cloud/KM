@@ -15,6 +15,19 @@
 import sharp from 'sharp';
 import { put } from '@vercel/blob';
 import { BRAND_CONFIG } from './config.js';
+import { INTER_BOLD_TTF_BASE64 } from './assets/inter-bold-font.js';
+
+// Serverless Linux containers ship no system fonts, so a plain "Arial"/
+// "sans-serif" font-family in the overlay SVG silently rasterizes as empty
+// glyph boxes (confirmed in production). Embedding the font directly as a
+// data URI guarantees text renders correctly regardless of the host.
+const FONT_FACE_DEFS = `<defs><style>
+  @font-face {
+    font-family: 'KMPromo';
+    src: url(data:font/ttf;base64,${INTER_BOLD_TTF_BASE64}) format('truetype');
+    font-weight: 400 900;
+  }
+</style></defs>`;
 
 const CANVAS_WIDTH = 1200;
 const CANVAS_HEIGHT = 900; // 4:3 — matches the site's car-card aspect ratio
@@ -73,13 +86,13 @@ function classicOverlay(title: string, subtitle: string): string {
     <rect x="0" y="${CANVAS_HEIGHT - 260}" width="${CANVAS_WIDTH}" height="260" fill="url(#scrim)"/>
     <rect x="0" y="0" width="${CANVAS_WIDTH}" height="86" fill="rgba(10,10,12,0.78)"/>
     <rect x="0" y="86" width="${CANVAS_WIDTH}" height="4" fill="${GOLD}"/>
-    <text x="40" y="55" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#ffffff">KM CAR DEALS</text>
-    <text x="${CANVAS_WIDTH - 40}" y="55" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="${GOLD_LIGHT}" text-anchor="end">100% NON-ACCIDENTAL</text>
-    <text x="40" y="${CANVAS_HEIGHT - 150}" font-family="Arial, sans-serif" font-size="46" font-weight="800" fill="#ffffff">${title}</text>
-    <text x="40" y="${CANVAS_HEIGHT - 105}" font-family="Arial, sans-serif" font-size="24" font-weight="500" fill="#e5e5e5">${subtitle}</text>
+    <text x="40" y="55" font-family="KMPromo, sans-serif" font-size="32" font-weight="700" fill="#ffffff">KM CAR DEALS</text>
+    <text x="${CANVAS_WIDTH - 40}" y="55" font-family="KMPromo, sans-serif" font-size="18" font-weight="600" fill="${GOLD_LIGHT}" text-anchor="end">100% NON-ACCIDENTAL</text>
+    <text x="40" y="${CANVAS_HEIGHT - 150}" font-family="KMPromo, sans-serif" font-size="46" font-weight="800" fill="#ffffff">${title}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 105}" font-family="KMPromo, sans-serif" font-size="24" font-weight="500" fill="#e5e5e5">${subtitle}</text>
     <rect x="40" y="${CANVAS_HEIGHT - 72}" width="300" height="2" fill="${GOLD}"/>
-    <text x="40" y="${CANVAS_HEIGHT - 38}" font-family="Arial, sans-serif" font-size="20" font-weight="600" fill="${GOLD_LIGHT}">150-Point Inspected · Verified Odometer</text>
-    <text x="${CANVAS_WIDTH - 40}" y="${CANVAS_HEIGHT - 38}" font-family="Arial, sans-serif" font-size="20" font-weight="600" fill="#ffffff" text-anchor="end">${CONTACT_LINE}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 38}" font-family="KMPromo, sans-serif" font-size="20" font-weight="600" fill="${GOLD_LIGHT}">150-Point Inspected · Verified Odometer</text>
+    <text x="${CANVAS_WIDTH - 40}" y="${CANVAS_HEIGHT - 38}" font-family="KMPromo, sans-serif" font-size="20" font-weight="600" fill="#ffffff" text-anchor="end">${CONTACT_LINE}</text>
   `;
 }
 
@@ -94,28 +107,28 @@ function modernOverlay(title: string, subtitle: string): string {
     </defs>
     <rect x="0" y="0" width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" fill="url(#diag)"/>
     <circle cx="70" cy="66" r="26" fill="${GOLD}"/>
-    <text x="70" y="74" font-family="Arial, sans-serif" font-size="26" font-weight="800" fill="#0a0a0c" text-anchor="middle">KM</text>
-    <text x="112" y="60" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#ffffff">KM CAR DEALS</text>
-    <text x="112" y="84" font-family="Arial, sans-serif" font-size="15" font-weight="500" fill="${GOLD_LIGHT}">Multi Brand Pre-Owned Cars</text>
+    <text x="70" y="74" font-family="KMPromo, sans-serif" font-size="26" font-weight="800" fill="#0a0a0c" text-anchor="middle">KM</text>
+    <text x="112" y="60" font-family="KMPromo, sans-serif" font-size="26" font-weight="700" fill="#ffffff">KM CAR DEALS</text>
+    <text x="112" y="84" font-family="KMPromo, sans-serif" font-size="15" font-weight="500" fill="${GOLD_LIGHT}">Multi Brand Pre-Owned Cars</text>
     <rect x="40" y="${CANVAS_HEIGHT - 190}" width="${Math.min(CANVAS_WIDTH - 80, 60 + title.length * 22)}" height="4" fill="${GOLD}"/>
-    <text x="40" y="${CANVAS_HEIGHT - 140}" font-family="Arial, sans-serif" font-size="48" font-weight="800" fill="#ffffff">${title}</text>
-    <text x="40" y="${CANVAS_HEIGHT - 96}" font-family="Arial, sans-serif" font-size="23" font-weight="500" fill="#eaeaea">${subtitle}</text>
-    <text x="40" y="${CANVAS_HEIGHT - 44}" font-family="Arial, sans-serif" font-size="19" font-weight="600" fill="${GOLD_LIGHT}">150-Point Inspected  ·  Non-Accidental Guarantee</text>
-    <text x="40" y="${CANVAS_HEIGHT - 16}" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#ffffff">${CONTACT_LINE}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 140}" font-family="KMPromo, sans-serif" font-size="48" font-weight="800" fill="#ffffff">${title}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 96}" font-family="KMPromo, sans-serif" font-size="23" font-weight="500" fill="#eaeaea">${subtitle}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 44}" font-family="KMPromo, sans-serif" font-size="19" font-weight="600" fill="${GOLD_LIGHT}">150-Point Inspected  ·  Non-Accidental Guarantee</text>
+    <text x="40" y="${CANVAS_HEIGHT - 16}" font-family="KMPromo, sans-serif" font-size="18" font-weight="500" fill="#ffffff">${CONTACT_LINE}</text>
   `;
 }
 
 function boldOverlay(title: string, subtitle: string): string {
   return `
     <rect x="0" y="0" width="${CANVAS_WIDTH}" height="96" fill="${GOLD}"/>
-    <text x="40" y="60" font-family="Arial, sans-serif" font-size="34" font-weight="800" fill="#0a0a0c">KM CAR DEALS</text>
-    <text x="${CANVAS_WIDTH - 40}" y="60" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#0a0a0c" text-anchor="end">KALABURAGI</text>
+    <text x="40" y="60" font-family="KMPromo, sans-serif" font-size="34" font-weight="800" fill="#0a0a0c">KM CAR DEALS</text>
+    <text x="${CANVAS_WIDTH - 40}" y="60" font-family="KMPromo, sans-serif" font-size="20" font-weight="700" fill="#0a0a0c" text-anchor="end">KALABURAGI</text>
     <rect x="0" y="${CANVAS_HEIGHT - 240}" width="${CANVAS_WIDTH}" height="240" fill="rgba(5,5,6,0.9)"/>
-    <text x="40" y="${CANVAS_HEIGHT - 170}" font-family="Arial, sans-serif" font-size="46" font-weight="800" fill="#ffffff">${title}</text>
-    <text x="40" y="${CANVAS_HEIGHT - 124}" font-family="Arial, sans-serif" font-size="24" font-weight="500" fill="#e5e5e5">${subtitle}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 170}" font-family="KMPromo, sans-serif" font-size="46" font-weight="800" fill="#ffffff">${title}</text>
+    <text x="40" y="${CANVAS_HEIGHT - 124}" font-family="KMPromo, sans-serif" font-size="24" font-weight="500" fill="#e5e5e5">${subtitle}</text>
     <rect x="40" y="${CANVAS_HEIGHT - 95}" width="430" height="40" rx="20" fill="${GOLD}"/>
-    <text x="255" y="${CANVAS_HEIGHT - 68}" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#0a0a0c" text-anchor="middle">100% NON-ACCIDENTAL · 150-PT CHECK</text>
-    <text x="${CANVAS_WIDTH - 40}" y="${CANVAS_HEIGHT - 68}" font-family="Arial, sans-serif" font-size="20" font-weight="600" fill="#ffffff" text-anchor="end">${CONTACT_LINE}</text>
+    <text x="255" y="${CANVAS_HEIGHT - 68}" font-family="KMPromo, sans-serif" font-size="18" font-weight="700" fill="#0a0a0c" text-anchor="middle">100% NON-ACCIDENTAL · 150-PT CHECK</text>
+    <text x="${CANVAS_WIDTH - 40}" y="${CANVAS_HEIGHT - 68}" font-family="KMPromo, sans-serif" font-size="20" font-weight="600" fill="#ffffff" text-anchor="end">${CONTACT_LINE}</text>
   `;
 }
 
@@ -127,7 +140,7 @@ function buildOverlaySvg(template: 'classic' | 'modern' | 'bold', car: PromoImag
     template === 'bold' ? boldOverlay(title, subtitle) :
     classicOverlay(title, subtitle);
 
-  const svg = `<svg width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  const svg = `<svg width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" xmlns="http://www.w3.org/2000/svg">${FONT_FACE_DEFS}${body}</svg>`;
   return Buffer.from(svg);
 }
 
