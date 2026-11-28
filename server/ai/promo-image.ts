@@ -73,7 +73,6 @@ const GOLD = BRAND_CONFIG.primaryBrandColor; // '#d97706'
 const INK = '#1d1d1f'; // near-black text, reads cleanly on light panels
 const MUTED = '#55565c';
 const PANEL = '#ffffff';
-const LETTERBOX_BG = '#f5f5f7'; // light gray — matches the panels so a contained car blends in, not boxed by dark bars
 const abs = { position: 'absolute' as const };
 
 // A single minimal, light-themed layout: thin white logo bar on top, a
@@ -155,17 +154,33 @@ export async function renderBrandedImage(
   if (!res.ok) throw new Error(`Failed to fetch source image (${res.status})`);
   const sourceBuffer = Buffer.from(await res.arrayBuffer());
 
-  // 'contain' (not 'cover') — the seller's original photo is never cropped
-  // into; it's letterboxed on a light background (matching the template's
-  // light panels) so the whole vehicle stays visible exactly as photographed,
-  // with its true colors reading clearly instead of being framed in dark bars.
-  const base = sharp(sourceBuffer)
-    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'contain', background: LETTERBOX_BG });
+  // Studio-backdrop technique: a heavily blurred, cover-fit copy of the same
+  // photo fills the whole canvas (no flat/plain letterbox bars), and the
+  // sharp, untouched original is layered centered on top at 'contain' so the
+  // whole vehicle stays visible exactly as photographed — never cropped —
+  // while the background still looks like a deliberate professional backdrop.
+  const backdrop = await sharp(sourceBuffer)
+    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, { fit: 'cover', position: 'attention' })
+    .blur(42)
+    .modulate({ brightness: 1.04, saturation: 0.9 })
+    .linear(0.82, 12) // dim/flatten slightly so the sharp foreground pops
+    .toBuffer();
+
+  const foreground = await sharp(sourceBuffer)
+    .resize(CANVAS_WIDTH, CANVAS_HEIGHT, {
+      fit: 'contain',
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
+    .png()
+    .toBuffer();
 
   const overlaySvg = await buildOverlaySvg(chosen, car);
 
-  return base
-    .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+  return sharp(backdrop)
+    .composite([
+      { input: foreground, top: 0, left: 0 },
+      { input: Buffer.from(overlaySvg), top: 0, left: 0 },
+    ])
     .jpeg({ quality: 88 })
     .toBuffer();
 }
