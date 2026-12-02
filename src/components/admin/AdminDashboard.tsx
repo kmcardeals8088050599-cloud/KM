@@ -53,7 +53,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   setExchangeRequests,
   onLogout
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'cars' | 'leads' | 'exchanges' | 'aiops'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'cars' | 'leads' | 'exchanges' | 'aiops' | 'alerts'>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -222,8 +222,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return rtoMatch && statusMatch;
   });
 
-  const [activeTab2, setActiveTab2] = useState<'overview' | 'cars' | 'leads' | 'exchanges' | 'alerts'>('overview');
-
   // Daily report
   const [reportLoading, setReportLoading] = useState(false);
   const [reportResult, setReportResult] = useState<string | null>(null);
@@ -325,11 +323,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ))}
 
           <button
-            onClick={() => setActiveTab2('alerts')}
+            onClick={() => setActiveTab('alerts')}
             className={`swipe-item px-4 sm:px-5 py-2.5 min-h-[44px] rounded-xl transition-all duration-300 flex items-center gap-2 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-slate-900/20 focus-visible:outline-none ${
-              activeTab2 === 'alerts' && activeTab !== 'overview' && activeTab !== 'cars' && activeTab !== 'leads' && activeTab !== 'exchanges'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100'
+              activeTab === 'alerts' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-600 hover:bg-slate-100'
             }`}
           >
             <Bell className="w-3.5 h-3.5" />
@@ -774,7 +770,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {/* Tab Content: ALERTS & REPORTS */}
-      {activeTab2 === 'alerts' && activeTab !== 'overview' && activeTab !== 'cars' && activeTab !== 'leads' && activeTab !== 'exchanges' && (
+      {activeTab === 'alerts' && (
         <div className="apple-container space-y-5 sm:space-y-6 mt-6 sm:mt-8">
           <h2 className="text-lg font-bold tracking-tight text-slate-900">Alerts &amp; Automated Reports</h2>
 
