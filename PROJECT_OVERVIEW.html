@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KM Car Deals — Project Overview</title>
+<style>
+  :root{
+    --ink:#0f172a; --sub:#475569; --faint:#94a3b8;
+    --bg:#f8fafc; --card:#ffffff; --line:#e2e8f0;
+    --amber:#d97706; --amber-light:#fef3e2;
+    --blue:#2563eb; --blue-light:#eff6ff;
+    --green:#16a34a; --green-light:#f0fdf4;
+    --violet:#7c3aed; --violet-light:#f5f3ff;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px 100px;}
+
+  /* HERO */
+  .hero{background:linear-gradient(160deg,#0f172a 0%,#1e293b 55%,#111827 100%);color:#fff;
+    padding:72px 28px 56px;position:relative;overflow:hidden;}
+  .hero::before{content:"";position:absolute;top:-120px;right:-120px;width:420px;height:420px;
+    background:radial-gradient(circle,rgba(217,119,6,0.35),transparent 70%);}
+  .hero::after{content:"";position:absolute;bottom:-160px;left:-100px;width:380px;height:380px;
+    background:radial-gradient(circle,rgba(37,99,235,0.25),transparent 70%);}
+  .hero-inner{max-width:1080px;margin:0 auto;position:relative;z-index:2;}
+  .badge-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px;}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;
+    letter-spacing:.04em;text-transform:uppercase;padding:6px 12px;border-radius:999px;
+    background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;}
+  .pill.amber{background:rgba(217,119,6,0.18);border-color:rgba(217,119,6,0.4);color:#fcd34d;}
+  h1.title{font-size:44px;line-height:1.08;font-weight:800;letter-spacing:-0.02em;margin:0 0 14px;
+    max-width:760px;}
+  h1.title span{color:#fbbf24;}
+  .hero p.lede{font-size:17px;line-height:1.6;color:#cbd5e1;max-width:620px;margin:0 0 30px;}
+  .stat-row{display:flex;gap:28px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,0.12);padding-top:22px;}
+  .stat{min-width:120px;}
+  .stat .num{font-size:24px;font-weight:800;color:#fff;}
+  .stat .lbl{font-size:12px;color:#94a3b8;margin-top:2px;}
+
+  /* SECTION */
+  section{padding:56px 0 0;}
+  .eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--amber);
+    margin-bottom:10px;}
+  h2{font-size:28px;font-weight:800;letter-spacing:-0.01em;margin:0 0 10px;color:var(--ink);}
+  .section-intro{color:var(--sub);font-size:15px;line-height:1.65;max-width:760px;margin:0 0 30px;}
+
+  /* GRID CARDS */
+  .grid{display:grid;gap:16px;}
+  .grid.cols-3{grid-template-columns:repeat(3,1fr);}
+  .grid.cols-2{grid-template-columns:repeat(2,1fr);}
+  @media (max-width:820px){.grid.cols-3,.grid.cols-2{grid-template-columns:1fr;}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;
+    box-shadow:0 1px 2px rgba(15,23,42,0.03);}
+  .card h3{font-size:15.5px;font-weight:700;margin:0 0 8px;display:flex;align-items:center;gap:8px;}
+  .card p{font-size:13.5px;color:var(--sub);line-height:1.6;margin:0;}
+  .icon-sq{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+    font-size:15px;flex-shrink:0;}
+  .icon-sq.amber{background:var(--amber-light);}
+  .icon-sq.blue{background:var(--blue-light);}
+  .icon-sq.green{background:var(--green-light);}
+  .icon-sq.violet{background:var(--violet-light);}
+
+  /* STACK TABLE */
+  .stack-table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  .stack-table th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--faint);padding:0 14px 10px;border-bottom:1px solid var(--line);font-weight:700;}
+  .stack-table td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;}
+  .stack-table tr:last-child td{border-bottom:none;}
+  .stack-table td.label{font-weight:700;color:var(--ink);white-space:nowrap;width:160px;}
+  code,.tag{font-family:var(--mono);font-size:12px;background:#f1f5f9;border:1px solid var(--line);
+    border-radius:6px;padding:2px 7px;color:#334155;}
+
+  /* FLOW DIAGRAM */
+  .flow{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:4px 0 14px;}
+  .flow-step{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:16px 14px;position:relative;margin-right:28px;}
+  .flow-step:last-child{margin-right:0;}
+  .flow-step::after{content:"→";position:absolute;right:-24px;top:50%;transform:translateY(-50%);
+    color:var(--faint);font-size:18px;font-weight:700;}
+  .flow-step:last-child::after{content:"";}
+  .flow-step .step-no{font-size:10.5px;font-weight:800;color:var(--amber);letter-spacing:.06em;margin-bottom:6px;}
+  .flow-step h4{font-size:13.5px;margin:0 0 4px;font-weight:700;}
+  .flow-step p{font-size:12px;color:var(--sub);margin:0;line-height:1.5;}
+
+  /* STATE MACHINE PILLS */
+  .states{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;}
+  .state{font-family:var(--mono);font-size:12px;font-weight:600;padding:6px 12px;border-radius:8px;
+    border:1px solid var(--line);background:#fff;color:var(--sub);}
+  .state.terminal{background:var(--green-light);border-color:#bbf7d0;color:#166534;}
+  .state.fail{background:#fef2f2;border-color:#fecaca;color:#991b1b;}
+  .arrow{color:var(--faint);align-self:center;font-size:13px;}
+
+  /* FILE TREE */
+  .tree{background:#0f172a;color:#cbd5e1;border-radius:14px;padding:22px 24px;font-family:var(--mono);
+    font-size:12.5px;line-height:1.75;overflow-x:auto;}
+  .tree .dir{color:#fbbf24;font-weight:600;}
+  .tree .comment{color:#64748b;}
+
+  /* ROUTE TABLE */
+  .route-table{width:100%;border-collapse:collapse;font-size:13px;}
+  .route-table th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);
+    padding:0 12px 8px;border-bottom:1px solid var(--line);}
+  .route-table td{padding:9px 12px;border-bottom:1px solid #f1f5f9;}
+  .method{font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;}
+  .method.get{background:var(--blue-light);color:var(--blue);}
+  .method.post{background:var(--green-light);color:var(--green);}
+  .method.put{background:var(--violet-light);color:var(--violet);}
+  .method.patch{background:#fff7ed;color:#c2410c;}
+  .method.delete{background:#fef2f2;color:#dc2626;}
+  .lock{font-size:11px;color:var(--faint);}
+
+  footer{border-top:1px solid var(--line);margin-top:70px;padding-top:28px;color:var(--faint);font-size:12.5px;
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+
+  .two-col{display:grid;grid-template-columns:1.1fr 0.9fr;gap:22px;}
+  @media (max-width:820px){.two-col{grid-template-columns:1fr;}}
+
+  ul.plain{margin:0;padding:0;list-style:none;}
+  ul.plain li{padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:13.5px;color:var(--sub);display:flex;gap:10px;}
+  ul.plain li:last-child{border-bottom:none;}
+  ul.plain li b{color:var(--ink);font-weight:600;min-width:150px;flex-shrink:0;}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="hero-inner">
+    <div class="badge-row">
+      <span class="pill amber">★ AI-Powered Dealership Platform</span>
+      <span class="pill">React 19 + TypeScript</span>
+      <span class="pill">Express + Supabase</span>
+      <span class="pill">WhatsApp Native</span>
+    </div>
+    <h1 class="title">KM Car Deals — <span>Pre-Owned Car Dealership</span> Web Platform</h1>
+    <p class="lede">
+      A full-stack web application for a multi-brand used-car dealership in Kalaburagi, Karnataka.
+      It combines a public inventory & lead-generation site, a secured admin back office, and an
+      autonomous WhatsApp-driven AI agent that turns a seller's photos and chat messages into a
+      ready-to-publish vehicle listing.
+    </p>
+    <div class="stat-row">
+      <div class="stat"><div class="num">25+</div><div class="lbl">React components / pages</div></div>
+      <div class="stat"><div class="num">40+</div><div class="lbl">Server / AI modules</div></div>
+      <div class="stat"><div class="num">11</div><div class="lbl">Vitest test suites</div></div>
+      <div class="stat"><div class="num">1</div><div class="lbl">AI WhatsApp intake pipeline</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- WHAT IS THIS -->
+  <section>
+    <div class="eyebrow">What this repository is</div>
+    <h2>A car dealership's website — with an AI employee built in</h2>
+    <p class="section-intro">
+      The repo ships one Express + React application with two faces. Customers browse, filter and
+      inquire about cars, request exchanges, and chat on WhatsApp. Behind the scenes, an admin
+      dashboard manages inventory and leads, while a dedicated AI subsystem (<code>server/ai/*</code>)
+      watches the same WhatsApp line for sellers offering a car, extracts structured vehicle data
+      from free-form conversation and photos, validates it, drafts the listing copy and a promotional
+      image, and either queues it for human approval or auto-publishes it.
+    </p>
+    <div class="grid cols-3">
+      <div class="card">
+        <h3><span class="icon-sq amber">🚘</span>Customer Site</h3>
+        <p>Home, searchable inventory with filters, car detail pages, side-by-side compare (up to 3),
+        exchange/trade-in form, "Buy &amp; Sell" page, about/contact, EMI &amp; trade-in calculators.</p>
+      </div>
+      <div class="card">
+        <h3><span class="icon-sq blue">🛠️</span>Admin Dashboard</h3>
+        <p>JWT-secured CRUD for cars, leads and exchange requests, live stats, one-click Excel catalogue
+        export, AI description generator, and an "AI Ops" panel for the WhatsApp intake pipeline.</p>
+      </div>
+      <div class="card">
+        <h3><span class="icon-sq green">🤖</span>AI WhatsApp Agent</h3>
+        <p>Receives seller messages &amp; photos via webhook, extracts vehicle specs with an LLM,
+        validates completeness, asks follow-up questions, then generates content, a promo image and
+        can publish straight to the live site / Instagram.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TECH STACK -->
+  <section>
+    <div class="eyebrow">Technology</div>
+    <h2>Stack at a glance</h2>
+    <table class="stack-table">
+      <tr><th>Layer</th><th>Choices</th></tr>
+      <tr><td class="label">Frontend</td><td>React 19 · TypeScript · React Router 7 · Tailwind CSS 4 · Framer Motion (<code>motion</code>) · lucide-react icons · Vite 6 build</td></tr>
+      <tr><td class="label">Backend</td><td>Node.js (Express 4) · deployed either as a long-running server (<code>server.ts</code>) or a Vercel serverless function (<code>api/index.ts</code>)</td></tr>
+      <tr><td class="label">Database</td><td>Supabase (managed PostgreSQL) via <code>@supabase/supabase-js</code> — cars, leads, exchanges, conversations, vehicle drafts, admin users</td></tr>
+      <tr><td class="label">Auth &amp; Security</td><td>JWT (<code>jsonwebtoken</code>) + bcrypt password hashing · Helmet · CORS allow-list · <code>express-rate-limit</code> on login/API/uploads · Zod request validation · manual HTML sanitization on write paths</td></tr>
+      <tr><td class="label">Media</td><td>Vercel Blob storage for uploaded photos · Sharp for image processing · Satori for programmatic promo-image / OG-style rendering</td></tr>
+      <tr><td class="label">Messaging</td><td>WhatsApp Business/Cloud API — inbound webhook, outbound alerts to the admin, automated seller follow-up questions, daily summary report</td></tr>
+      <tr><td class="label">AI Provider</td><td>Provider-agnostic facade (<code>server/ai/provider/*</code>) supporting a configurable LLM backend (e.g. Ollama) for extraction, description generation and image classification</td></tr>
+      <tr><td class="label">Exports</td><td>ExcelJS — generates a real <code>.xlsx</code> catalogue export for admins</td></tr>
+      <tr><td class="label">Testing</td><td>Vitest — unit/integration coverage for parsing, the draft state machine, extraction, validation, the WhatsApp webhook, the publisher and a full end-to-end intake flow</td></tr>
+    </table>
+  </section>
+
+  <!-- AI INTAKE PIPELINE -->
+  <section>
+    <div class="eyebrow">Flagship feature</div>
+    <h2>The AI vehicle intake pipeline</h2>
+    <p class="section-intro">
+      This is the part of the codebase that goes beyond a typical dealership site. A seller messages
+      the dealership's WhatsApp number with a description and photos of their car; the system does
+      the rest of the listing work automatically.
+    </p>
+    <div class="flow">
+      <div class="flow-step"><div class="step-no">01 · WEBHOOK</div><h4>Message received</h4><p>WhatsApp webhook stores the inbound text/image into a conversation thread (<code>server/ai/webhook.ts</code>).</p></div>
+      <div class="flow-step"><div class="step-no">02 · ORCHESTRATE</div><h4>Intake agent runs</h4><p>Fire-and-forget job (<code>intake.ts</code>) builds a transcript and creates/updates a vehicle draft.</p></div>
+      <div class="flow-step"><div class="step-no">03 · EXTRACT</div><h4>AI extraction</h4><p>LLM pulls brand, model, year, specs etc. from the conversation; images are classified &amp; analyzed.</p></div>
+      <div class="flow-step"><div class="step-no">04 · VALIDATE</div><h4>Deterministic check</h4><p>Required vs. desired fields are checked in code (not by the model) to decide what's missing.</p></div>
+      <div class="flow-step"><div class="step-no">05 · DECIDE</div><h4>Ready or follow-up?</h4><p>If complete: generate listing copy + promo image. If not: WhatsApp asks the seller for the missing detail.</p></div>
+      <div class="flow-step"><div class="step-no">06 · PUBLISH</div><h4>Review or auto-publish</h4><p>Admin approves in the AI Ops panel, or the draft auto-publishes to inventory / Instagram per config.</p></div>
+    </div>
+
+    <div class="two-col" style="margin-top:28px;">
+      <div class="card">
+        <h3>Draft lifecycle (state machine)</h3>
+        <p style="margin-bottom:12px;">Every vehicle draft moves through an explicit, enforced state machine
+        (<code>server/ai/state-machine.ts</code>) — transitions are validated by actor type (system vs. admin),
+        so a draft can never silently skip a step.</p>
+        <div class="states">
+          <span class="state">RECEIVED</span><span class="arrow">→</span>
+          <span class="state">PROCESSING</span><span class="arrow">→</span>
+          <span class="state fail">PROCESSING_FAILED</span>
+        </div>
+        <div class="states" style="margin-top:8px;">
+          <span class="state">PROCESSING</span><span class="arrow">→</span>
+          <span class="state">INCOMPLETE</span><span class="arrow">→</span>
+          <span class="state">READY_FOR_REVIEW</span>
+        </div>
+        <div class="states" style="margin-top:8px;">
+          <span class="state">READY_FOR_REVIEW</span><span class="arrow">→</span>
+          <span class="state terminal">APPROVED</span><span class="arrow">→</span>
+          <span class="state terminal">PUBLISHED</span><span class="arrow">→</span>
+          <span class="state terminal">SOLD / ARCHIVED</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Why it's safe to automate</h3>
+        <ul class="plain">
+          <li><b>Human in the loop</b> admins can always intervene via the AI Ops panel before publish.</li>
+          <li><b>Full audit trail</b> every AI call and state change is logged (<code>audit.ts</code>).</li>
+          <li><b>Guarded config</b> <code>prod-guards.ts</code> refuses to boot with dev fallbacks in production.</li>
+          <li><b>Rotation &amp; cooldowns</b> follow-up questions are rate-limited and retry-capped.</li>
+          <li><b>Minimum photo rule</b> auto-publish requires a configured minimum number of photos.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- API SURFACE -->
+  <section>
+    <div class="eyebrow">Backend</div>
+    <h2>Core API surface (<code>server.ts</code>)</h2>
+    <p class="section-intro">The public site and admin dashboard talk to a single Express app. Public
+      endpoints return cars without the asking price unless the request carries a valid admin JWT.</p>
+    <table class="route-table">
+      <tr><th>Method</th><th>Route</th><th>Purpose</th><th></th></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/api/cars</code></td><td>Filterable public inventory</td><td class="lock">public</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/api/cars/:id</code></td><td>Single car detail</td><td class="lock">public</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/api/cars/export</code></td><td>Download <code>.xlsx</code> catalogue</td><td class="lock">🔒 admin</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/leads</code></td><td>New inquiry → WhatsApp alert to admin</td><td class="lock">public, rate-limited</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/exchange-requests</code></td><td>Trade-in submission → WhatsApp alert</td><td class="lock">public, rate-limited</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/auth/login</code></td><td>Admin login → JWT (8h expiry)</td><td class="lock">public, rate-limited</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/cars</code> · <span class="method put">PUT</span> <code>/api/cars/:id</code> · <span class="method delete">DEL</span></td><td>Inventory CRUD</td><td class="lock">🔒 admin</td></tr>
+      <tr><td><span class="method get">GET</span></td><td><code>/api/stats</code></td><td>Dashboard KPIs</td><td class="lock">🔒 admin</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/admin/generate-description</code></td><td>AI-written listing copy</td><td class="lock">🔒 admin</td></tr>
+      <tr><td><span class="method post">POST</span></td><td><code>/api/admin/daily-report</code></td><td>Daily KPI summary over WhatsApp</td><td class="lock">🔒 admin</td></tr>
+      <tr><td><span class="method get">GET</span>/<span class="method post">POST</span></td><td><code>/api/ai/*</code></td><td>WhatsApp webhook + AI Ops endpoints</td><td class="lock">mixed</td></tr>
+    </table>
+  </section>
+
+  <!-- PROJECT STRUCTURE -->
+  <section>
+    <div class="eyebrow">Layout</div>
+    <h2>Project structure</h2>
+    <div class="tree">
+<span class="dir">src/</span>                      <span class="comment"># React frontend</span>
+  components/
+    home/                    <span class="comment"># hero, carousel, featured cars, testimonials…</span>
+    inventory/               <span class="comment"># filters, car details, compare view</span>
+    admin/                   <span class="comment"># dashboard, login modal, AI Ops panel</span>
+    exchange/ buysell/ about/ contact/ legal/
+    common/                  <span class="comment"># CarCard, EMI calc, WhatsApp button, modals…</span>
+  data/                      <span class="comment"># mock data + curated showroom images</span>
+  lib/ utils/ types/         <span class="comment"># API client, upload helpers, shared types</span>
+
+<span class="dir">server/</span>                   <span class="comment"># Express backend</span>
+  db.ts  upload.ts  whatsapp.ts  workbook.ts  validations.ts
+  middleware/auth.ts         <span class="comment"># JWT verification</span>
+  <span class="dir">ai/</span>                      <span class="comment"># the AI vehicle-intake subsystem</span>
+    webhook.ts intake.ts extraction.ts validation.ts
+    state-machine.ts publisher.ts content.ts images.ts
+    instagram.ts promo-image.ts audit.ts transcript.ts
+    provider/                <span class="comment"># pluggable LLM provider facade</span>
+    __tests__/                <span class="comment"># Vitest coverage for the whole pipeline</span>
+
+<span class="dir">api/</span>index.ts               <span class="comment"># Vercel serverless entrypoint</span>
+server.ts                     <span class="comment"># standalone Node entrypoint (local / VPS)</span>
+supabase-schema.sql  ai-schema.sql   <span class="comment"># DB schema</span>
+    </div>
+  </section>
+
+  <!-- DEPLOYMENT -->
+  <section>
+    <div class="eyebrow">Running &amp; shipping it</div>
+    <h2>Deployment model</h2>
+    <div class="grid cols-2">
+      <div class="card">
+        <h3><span class="icon-sq violet">⚡</span>Vercel (serverless)</h3>
+        <p><code>api/index.ts</code> exports <code>createApp()</code> as a serverless function; Vercel's static
+        hosting serves the Vite build and rewrites everything else to it. This is the production path.</p>
+      </div>
+      <div class="card">
+        <h3><span class="icon-sq blue">🖥️</span>Standalone Node / VPS</h3>
+        <p><code>npm run build</code> bundles the server with esbuild into <code>dist/server.cjs</code>;
+        <code>npm start</code> runs it, serving the built SPA and the same Express API on one port.</p>
+      </div>
+    </div>
+    <p class="section-intro" style="margin-top:20px;">
+      <code>npm run dev</code> runs the Express app with Vite in middleware mode for hot-reloading full-stack
+      development; <code>npm test</code> runs the Vitest suite; <code>npm run lint</code> type-checks with
+      <code>tsc --noEmit</code>.
+    </p>
+  </section>
+
+  <footer>
+    <span>KM Car Deals — generated overview of the repository at <code>C:\Users\Dell\OneDrive\Desktop\KM-main</code></span>
+    <span>Multi-brand pre-owned cars · Kalaburagi, Karnataka</span>
+  </footer>
+
+</div>
+</body>
+</html>
